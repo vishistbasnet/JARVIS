@@ -1,3 +1,9 @@
+"""
+Tests for web search routing through ToolRouter.
+"""
+
+from __future__ import annotations
+
 from unittest.mock import patch
 
 from ai.register_tools import register_default_tools
@@ -37,10 +43,10 @@ def test_web_search_routes_through_tool_router():
             },
         )
 
-    assert isinstance(results, list)
-    assert len(results) == 2
-
-    assert results == expected_results
+    assert results["status"] == "success"
+    assert isinstance(results["data"], list)
+    assert len(results["data"]) == 2
+    assert results["data"] == expected_results
 
     mock_execute.assert_called_once_with(
         query="What are the latest Python developments in 2026?",
@@ -74,9 +80,12 @@ def test_web_search_results_have_expected_fields():
             },
         )
 
-    assert isinstance(results, list)
+    assert results["status"] == "success"
+    assert isinstance(results["data"], list)
 
-    for result in results:
-        assert "title" in result
-        assert "url" in result
-        assert "content" in result
+    search_results = results["data"]
+
+    assert len(search_results) == 1
+    assert search_results[0]["title"] == "Python News"
+    assert search_results[0]["url"] == "https://example.com/python"
+    assert search_results[0]["content"] == "Python information."
