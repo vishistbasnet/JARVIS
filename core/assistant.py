@@ -19,6 +19,11 @@ from core.planner import TaskPlanner
 from core.task_executor import TaskExecutor
 from core.memory_trigger import should_consider_memory
 from core.conversation_state import ConversationStateManager
+from core.intent import ConversationIntent
+from core.intent_detector import IntentDetector
+from core.follow_up import FollowUpHandler
+from core.correction import CorrectionHandler
+from core.cancellation import CancellationHandler
 from speech.listener import SpeechListener
 from speech.speaker import SpeechSpeaker
 from utils.logger import get_logger
@@ -49,6 +54,11 @@ class Assistant:
         self.confirmation = ConfirmationManager()
 
         self.conversation_state = ConversationStateManager()
+
+        self.intent_detector = IntentDetector()
+        self.follow_up_handler = FollowUpHandler()
+        self.correction_handler = CorrectionHandler()
+        self.cancellation_handler = CancellationHandler()
 
         # Planning and execution.
         self.planner = TaskPlanner(
@@ -100,6 +110,83 @@ class Assistant:
             print("JARVIS:", response)
             print(f"[TTS unavailable: {exc}]")
 
+    def _prepare_conversation_message(
+        self,
+        user_text: str,
+    ) -> tuple[str, ConversationIntent, bool]:
+        """
+        Prepare a user message for the main assistant pipeline.
+
+        Returns:
+            processed_message:
+                Message that should be passed to the main pipeline.
+
+            intent:
+                Detected conversational intent.
+
+            cancelled:
+                Whether the current conversational request was cancelled.
+        """
+
+        if not hasattr(self, "intent_detector"):
+            self.intent_detector = IntentDetector()
+
+        if not hasattr(self, "follow_up_handler"):
+            self.follow_up_handler = FollowUpHandler()
+
+        if not hasattr(self, "correction_handler"):
+            self.correction_handler = CorrectionHandler()
+
+        if not hasattr(self, "cancellation_handler"):
+            self.cancellation_handler = CancellationHandler()
+
+        intent = self.intent_detector.detect(user_text)
+
+        history = self.context.get_messages()
+
+        previous_user_message = None
+
+        for message in reversed(history):
+            if message.role == "user":
+                previous_user_message = message.content
+                break
+
+        if intent == ConversationIntent.CANCELLATION:
+            result = self.cancellation_handler.handle(
+                message=user_text,
+                intent=intent,
+            )
+
+            return result.message, result.intent, result.cancelled
+
+        if intent == ConversationIntent.CORRECTION:
+            result = self.correction_handler.handle(
+                corrected_message=user_text,
+                original_message=previous_user_message,
+                intent=intent,
+            )
+
+            return (
+                result.corrected_message,
+                result.intent,
+                False,
+            )
+
+        if intent == ConversationIntent.FOLLOW_UP:
+            result = self.follow_up_handler.handle(
+                message=user_text,
+                previous_message=previous_user_message,
+                intent=intent,
+            )
+
+            return (
+                result.message,
+                result.intent,
+                False,
+            )
+
+        return user_text, intent, False
+
     def process_once(self, duration: float = 5.0) -> str:
         if not hasattr(self, "conversation_state"):
             self.conversation_state = ConversationStateManager()
@@ -126,6 +213,25 @@ class Assistant:
         if not user_text:
             logger.warning("No speech was recognized.")
             return ""
+
+        processing_message, conversation_intent, cancelled = (
+            self._prepare_conversation_message(user_text)
+        )
+
+        logger.info(
+            "Detected conversation intent: %s",
+            conversation_intent.value,
+        )
+
+        if cancelled:
+            self.context.add_user_message(user_text)
+
+            response = processing_message
+            self.context.add_assistant_message(response)
+            self._speak_safely(response)
+
+            logger.info("Conversation request cancelled.")
+            return response
 
         logger.info("User said: %s", user_text)
 
@@ -179,7 +285,7 @@ class Assistant:
         logger.info("Checking whether a tool is required...")
 
         gemini_response, function_call = (
-            self.tool_caller.request_tool_call(user_text)
+            self.tool_caller.request_tool_call(processing_message)
         )
 
         if function_call is not None:
@@ -201,7 +307,7 @@ class Assistant:
                 )
             try:
                 response = self.tool_caller.generate_final_response(
-                    message=user_text,
+                    message=processing_message,
                     response=gemini_response,
                     tool_result=tool_result,
                 )
@@ -219,12 +325,12 @@ class Assistant:
                 "No tool required. Using normal LLM response."
             )
 
-            message = user_text
+            message = processing_message
 
             if memory_context:
                 message = (
                     f"{memory_context}\n\n"
-                    f"User request:\n{user_text}"
+                    f"User request:\n{processing_message}"
                 )
 
             response = self.llm.chat(

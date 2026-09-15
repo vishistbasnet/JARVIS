@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 from core.assistant import Assistant
 from core.memory import Memory
+from core.context import Message
 
 def test_assistant_injects_memory_context_into_llm():
     assistant = Assistant.__new__(Assistant)
@@ -23,10 +24,10 @@ def test_assistant_injects_memory_context_into_llm():
     )
 
     assistant.context.get_messages.return_value = [
-        {
-            "role": "user",
-            "content": "What project am I working on?",
-        }
+        Message(
+            role="user",
+            content="What project am I working on?",
+        )
     ]
 
     assistant.memory.build_context.return_value = (
@@ -84,10 +85,10 @@ def test_assistant_works_without_relevant_memory():
     )
 
     assistant.context.get_messages.return_value = [
-        {
-            "role": "user",
-            "content": "What is the capital of France?",
-        }
+            Message(
+                role= "user",
+                content= "What is the capital of France?",
+            )
     ]
 
     assistant.memory.build_context.return_value = ""
@@ -129,10 +130,10 @@ def test_assistant_extracts_memory_when_message_is_candidate():
     )
 
     assistant.context.get_messages.return_value = [
-        {
-            "role": "user",
-            "content": "I prefer short answers.",
-        }
+            Message(
+                role= "user",
+                content= "I prefer short answers.",
+            )
     ]
 
     assistant.memory_extractor.extract.return_value = Memory(
@@ -178,10 +179,10 @@ def test_assistant_does_not_extract_memory_for_normal_question():
     )
 
     assistant.context.get_messages.return_value = [
-        {
-            "role": "user",
-            "content": "What is the capital of France?",
-        }
+            Message(
+                role= "user",
+                content= "What is the capital of France?",
+        )
     ]
 
     assistant.tool_caller.request_tool_call.return_value = (
@@ -214,10 +215,10 @@ def test_assistant_continues_when_memory_extraction_fails():
     )
 
     assistant.context.get_messages.return_value = [
-        {
-            "role": "user",
-            "content": "I prefer concise answers.",
-        }
+            Message(
+                role= "user",
+                content= "I prefer concise answers.",
+        )
     ]
 
     assistant.memory.remember_from_message.return_value = None
