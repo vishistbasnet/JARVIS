@@ -9,8 +9,9 @@ etc.) belongs in that feature's own module, not here.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from functools import wraps
-from typing import Any, Callable, TypeVar
+from typing import Any, TypeVar
 
 from utils.logger import get_logger
 

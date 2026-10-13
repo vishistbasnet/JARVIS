@@ -59,12 +59,11 @@ def test_file_launcher_accepts_existing_file_path(tmp_path):
 def test_file_launcher_rejects_empty_path():
     tool = FileLauncherTool()
 
-    with patch("ai.file_launcher.os.startfile") as mock_startfile:
-        with pytest.raises(
-            ValueError,
-            match="File or folder path cannot be empty",
-        ):
-            tool.execute(path="")
+    with patch("ai.file_launcher.os.startfile") as mock_startfile, pytest.raises(
+        ValueError,
+        match="File or folder path cannot be empty",
+    ):
+        tool.execute(path="")
 
     mock_startfile.assert_not_called()
 
@@ -74,11 +73,10 @@ def test_file_launcher_rejects_missing_path(tmp_path):
 
     missing_path = tmp_path / "does_not_exist.txt"
 
-    with patch("ai.file_launcher.os.startfile") as mock_startfile:
-        with pytest.raises(
-            FileNotFoundError,
-            match="File or folder does not exist",
-        ):
-            tool.execute(path=str(missing_path))
+    with patch("ai.file_launcher.os.startfile") as mock_startfile, pytest.raises(
+        FileNotFoundError,
+        match="File or folder does not exist",
+    ):
+        tool.execute(path=str(missing_path))
 
     mock_startfile.assert_not_called()

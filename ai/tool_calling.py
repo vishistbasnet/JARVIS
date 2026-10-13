@@ -7,19 +7,15 @@ from __future__ import annotations
 from typing import Any
 
 from google import genai
-
-from ai.llm import _generate_with_retry
-
 from google.genai import types
 
-from ai.register_tools import register_default_tools
-from core.router import ToolRouter
-
+from ai.llm import _generate_with_retry
 from ai.prompts import JARVIS_SYSTEM_PROMPT
+from ai.register_tools import register_default_tools
 from ai.tool_registry import ToolRegistry
 from config import settings
+from core.router import ToolRouter
 from utils.logger import get_logger
-
 
 logger = get_logger(__name__)
 

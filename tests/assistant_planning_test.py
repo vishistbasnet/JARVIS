@@ -1,8 +1,9 @@
-import pytest
 from unittest.mock import Mock
 
+import pytest
+
 from core.assistant import Assistant
-from core.task import Task, TaskStep, TaskStatus
+from core.task import Task, TaskStatus, TaskStep
 
 
 def test_should_create_plan_for_multi_step_request():

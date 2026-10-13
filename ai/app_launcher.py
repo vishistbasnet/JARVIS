@@ -7,8 +7,7 @@ Provides safe launching of known Windows applications.
 from __future__ import annotations
 
 import os
-from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from ai.tools import Tool
 
@@ -25,7 +24,7 @@ class AppLauncherTool(Tool):
 
     # Common Windows applications.
     # These are aliases mapped to their executable paths/commands.
-    APPLICATIONS: dict[str, str] = {
+    APPLICATIONS: ClassVar[dict[str, str]] = {
         "notepad": "notepad.exe",
         "calculator": "calc.exe",
         "calc": "calc.exe",

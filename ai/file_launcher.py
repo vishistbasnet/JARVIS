@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from ai.tools import Tool
 
@@ -24,7 +24,7 @@ class FileLauncherTool(Tool):
         "Desktop, Pictures, Music, Videos, or another known location."
     )
 
-    FOLDERS: dict[str, Path] = {
+    FOLDERS: ClassVar[dict[str, Path]] = {
         "desktop": Path.home() / "Desktop",
         "downloads": Path.home() / "Downloads",
         "documents": Path.home() / "Documents",

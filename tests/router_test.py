@@ -6,9 +6,8 @@ from __future__ import annotations
 
 import pytest
 
-from ai.tools import Tool
 from ai.tool_registry import ToolRegistry
-
+from ai.tools import Tool
 from core.router import ToolRouter
 
 

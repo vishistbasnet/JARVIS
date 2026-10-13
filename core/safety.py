@@ -6,18 +6,18 @@ Handles confirmation requirements for potentially dangerous actions.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, ClassVar
 
 
 class SafetyManager:
     """Manage confirmation requirements for sensitive actions."""
 
-    CONFIRMATION_REQUIRED_ACTIONS = {
+    CONFIRMATION_REQUIRED_ACTIONS:ClassVar[set[str]] = {
         "shutdown",
         "restart",
     }
 
-    CONFIRMATION_WORDS = {
+    CONFIRMATION_WORDS:ClassVar[set[str]] = {
         "yes",
         "yeah",
         "yep",
@@ -29,7 +29,7 @@ class SafetyManager:
         "yes i want to shut it down"
     }
 
-    CANCELLATION_WORDS = {
+    CANCELLATION_WORDS:ClassVar[set[str]] = {
         "no",
         "nope",
         "cancel",

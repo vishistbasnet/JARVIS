@@ -85,8 +85,7 @@ def test_release_closes_handle_once():
 def test_context_manager_acquires_and_releases():
     fake_ctypes, kernel32 = _mock_ctypes(create_returns=555, last_error=0)
 
-    with patch("utils.single_instance.ctypes", fake_ctypes):
-        with SingleInstanceLock():
-            kernel32.CreateMutexW.assert_called_once()
+    with patch("utils.single_instance.ctypes", fake_ctypes), SingleInstanceLock():
+        kernel32.CreateMutexW.assert_called_once()
 
     kernel32.CloseHandle.assert_called_once_with(555)

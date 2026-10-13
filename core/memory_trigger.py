@@ -4,7 +4,6 @@ Lightweight local detection for potential user memories.
 
 from __future__ import annotations
 
-
 MEMORY_PATTERNS = (
     "remember that",
     "remember this",

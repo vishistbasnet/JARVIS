@@ -18,6 +18,7 @@ lock-file cleanup to worry about.
 from __future__ import annotations
 
 import ctypes
+from typing import Self
 
 from utils.logger import get_logger
 
@@ -100,7 +101,7 @@ class SingleInstanceLock:
 
             logger.info("Single-instance lock released.")
 
-    def __enter__(self) -> "SingleInstanceLock":
+    def __enter__(self) -> Self:
         self.acquire()
         return self
 

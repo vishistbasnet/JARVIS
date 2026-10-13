@@ -1,11 +1,12 @@
+from unittest.mock import Mock
+
 import pytest
 
+from core.confirmation import ConfirmationManager
 from core.task import Task, TaskStatus, TaskStep
 from core.task_errors import TaskExecutionError
 from core.task_executor import TaskExecutor
-from core.confirmation import ConfirmationManager
-from core.task_errors import TaskExecutionError
-from unittest.mock import Mock
+
 
 class FakeToolRouter:
     def __init__(self):

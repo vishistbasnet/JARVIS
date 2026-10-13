@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ast
 import operator
-from typing import Any
+from typing import Any, ClassVar
 
 from ai.tools import Tool
 
@@ -23,7 +23,7 @@ class CalculatorTool(Tool):
         "and parentheses."
     )
 
-    _operators = {
+    _operators: ClassVar[dict[type[ast.operator], Any]] = {
         ast.Add: operator.add,
         ast.Sub: operator.sub,
         ast.Mult: operator.mul,

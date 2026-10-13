@@ -20,7 +20,6 @@ from config import settings
 from core.errors import TTSError
 from utils.logger import get_logger
 
-
 logger = get_logger(__name__)
 
 

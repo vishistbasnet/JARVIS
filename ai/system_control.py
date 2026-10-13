@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import ctypes
 import subprocess
-from typing import Any
+from typing import Any, ClassVar
 
 from ai.tools import Tool
 from core.safety import SafetyManager
@@ -24,7 +24,7 @@ class SystemControlTool(Tool):
         "sleeping, shutting down, or restarting the system."
     )
 
-    ACTIONS = {
+    ACTIONS:ClassVar[set[str]] = {
         "lock",
         "sleep",
         "shutdown",

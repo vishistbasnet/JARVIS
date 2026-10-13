@@ -7,7 +7,7 @@ Provides safe opening of approved websites in the default browser.
 from __future__ import annotations
 
 import webbrowser
-from typing import Any
+from typing import Any, ClassVar
 
 from ai.tools import Tool
 
@@ -22,7 +22,7 @@ class WebsiteLauncherTool(Tool):
         "Use this when the user asks to open a website or web service."
     )
 
-    WEBSITES: dict[str, str] = {
+    WEBSITES:ClassVar[dict[str, str]] = {
         "google": "https://www.google.com",
         "youtube": "https://www.youtube.com",
         "github": "https://github.com",

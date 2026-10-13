@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import re
 
-
 SENSITIVE_PATTERNS = (
     r"\bapi[_ -]?key\b",
     r"\bpassword\b",

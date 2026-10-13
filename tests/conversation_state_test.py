@@ -64,7 +64,6 @@ def test_state_values_are_stable():
 from unittest.mock import MagicMock
 
 from core.assistant import Assistant
-from core.conversation_state import ConversationState
 
 
 def test_assistant_starts_conversation_when_processing():
@@ -73,13 +72,15 @@ def test_assistant_starts_conversation_when_processing():
     assistant.conversation_state = MagicMock()
     assistant.listener = MagicMock()
 
-    assistant.listener.listen.side_effect = Exception(
+    assistant.listener.listen.side_effect = RuntimeError(
         "Stop after verifying conversation start"
     )
 
     try:
         assistant.process_once()
-    except Exception as exc:
+    except RuntimeError as exc:
         assert str(exc) == "Stop after verifying conversation start"
+    else:
+        raise AssertionError("Expected RuntimeError was not raised")
 
     assistant.conversation_state.start.assert_called_once()

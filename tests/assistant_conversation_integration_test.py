@@ -2,7 +2,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 from core.assistant import Assistant
-from core.intent import ConversationIntent
 
 
 def create_test_assistant() -> Assistant:
@@ -10,11 +9,11 @@ def create_test_assistant() -> Assistant:
 
     assistant = Assistant.__new__(Assistant)
 
-    from core.context import ContextManager
-    from core.intent_detector import IntentDetector
-    from core.follow_up import FollowUpHandler
-    from core.correction import CorrectionHandler
     from core.cancellation import CancellationHandler
+    from core.context import ContextManager
+    from core.correction import CorrectionHandler
+    from core.follow_up import FollowUpHandler
+    from core.intent_detector import IntentDetector
 
     assistant.context = ContextManager(max_messages=10)
 
