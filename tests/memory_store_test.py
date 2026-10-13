@@ -117,3 +117,91 @@ def test_memory_persists_across_store_instances(tmp_path):
     assert retrieved is not None
     assert retrieved.content == "This should survive a restart."
     assert retrieved.category == "project"
+
+
+def test_memory_store_updates_memory(tmp_path):
+    store = MemoryStore(tmp_path / "memory.db")
+
+    saved = store.add(
+        Memory(
+            content="I prefer concise answers.",
+            category="preference",
+        )
+    )
+
+    updated = store.update(
+        memory_id=saved.memory_id,
+        content="I prefer detailed explanations.",
+    )
+
+    assert updated is not None
+    assert updated.memory_id == saved.memory_id
+    assert updated.content == "I prefer detailed explanations."
+    assert updated.category == "preference"
+    assert updated.created_at == saved.created_at
+    assert updated.updated_at >= saved.updated_at
+
+    retrieved = store.get(saved.memory_id)
+
+    assert retrieved is not None
+    assert retrieved.content == ("I prefer detailed explanations.")
+
+
+def test_memory_store_updates_category(tmp_path):
+    store = MemoryStore(tmp_path / "memory.db")
+
+    saved = store.add(
+        Memory(
+            content="I am working on JARVIS.",
+            category="general",
+        )
+    )
+
+    updated = store.update(
+        memory_id=saved.memory_id,
+        content="I am working on JARVIS.",
+        category="project",
+    )
+
+    assert updated is not None
+    assert updated.category == "project"
+
+
+def test_memory_store_update_missing_memory(tmp_path):
+    store = MemoryStore(tmp_path / "memory.db")
+
+    updated = store.update(
+        memory_id=999,
+        content="This memory does not exist.",
+    )
+
+    assert updated is None
+
+
+def test_memory_store_persists_updated_category(tmp_path):
+    database_path = tmp_path / "memory.db"
+
+    first_store = MemoryStore(database_path)
+
+    saved = first_store.add(
+        Memory(
+            content="I am working on JARVIS.",
+            category="general",
+        )
+    )
+
+    updated = first_store.update(
+        memory_id=saved.memory_id,
+        content="I am working on JARVIS.",
+        category="project",
+    )
+
+    assert updated is not None
+    assert updated.category == "project"
+
+    second_store = MemoryStore(database_path)
+
+    retrieved = second_store.get(saved.memory_id)
+
+    assert retrieved is not None
+    assert retrieved.category == "project"

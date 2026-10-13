@@ -145,6 +145,60 @@ class MemoryStore:
             updated_at=datetime.fromisoformat(row["updated_at"]),
         )
 
+    def update(
+        self,
+        memory_id: int,
+        content: str,
+        category: str | None = None,
+    ) -> Memory | None:
+        """Update an existing memory and return the updated memory."""
+
+        content = content.strip()
+
+        if not content:
+            raise ValueError("Memory content cannot be empty.")
+
+        existing = self.get(memory_id)
+
+        if existing is None:
+            return None
+
+        updated_at = datetime.now()
+        updated_category = (
+            category.strip() if category is not None else existing.category
+        )
+
+        if not updated_category:
+            raise ValueError("Memory category cannot be empty.")
+
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE memories
+                SET
+                    content = ?,
+                    category = ?,
+                    updated_at = ?
+                WHERE memory_id = ?
+                """,
+                (
+                    content,
+                    updated_category,
+                    updated_at.isoformat(),
+                    memory_id,
+                ),
+            )
+
+            connection.commit()
+
+        return Memory(
+            memory_id=memory_id,
+            content=content,
+            category=updated_category,
+            created_at=existing.created_at,
+            updated_at=updated_at,
+        )
+
     def delete(self, memory_id: int) -> bool:
         """Delete a memory by ID.
 

@@ -5,8 +5,9 @@ Tests for Assistant memory integration.
 from unittest.mock import MagicMock
 
 from core.assistant import Assistant
-from core.memory import Memory
 from core.context import Message
+from core.memory import Memory
+
 
 def test_assistant_injects_memory_context_into_llm():
     assistant = Assistant.__new__(Assistant)
@@ -19,9 +20,7 @@ def test_assistant_injects_memory_context_into_llm():
     assistant.confirmation = MagicMock()
     assistant.memory = MagicMock()
 
-    assistant.listener.listen.return_value.text = (
-        "What project am I working on?"
-    )
+    assistant.listener.listen.return_value.text = "What project am I working on?"
 
     assistant.context.get_messages.return_value = [
         Message(
@@ -40,15 +39,11 @@ def test_assistant_injects_memory_context_into_llm():
         None,
     )
 
-    assistant.llm.chat.return_value = (
-        "You are working on the JARVIS project."
-    )
+    assistant.llm.chat.return_value = "You are working on the JARVIS project."
 
     response = assistant.process_once()
 
-    assert response == (
-        "You are working on the JARVIS project."
-    )
+    assert response == ("You are working on the JARVIS project.")
 
     assistant.memory.build_context.assert_called_once_with(
         query="What project am I working on?",
@@ -59,15 +54,10 @@ def test_assistant_injects_memory_context_into_llm():
 
     message = assistant.llm.chat.call_args.args[0]
 
-    assert (
-        "I am working on the JARVIS project."
-        in message
-    )
+    assert "I am working on the JARVIS project." in message
 
-    assert (
-        "What project am I working on?"
-        in message
-    )
+    assert "What project am I working on?" in message
+
 
 def test_assistant_works_without_relevant_memory():
     assistant = Assistant.__new__(Assistant)
@@ -80,15 +70,13 @@ def test_assistant_works_without_relevant_memory():
     assistant.confirmation = MagicMock()
     assistant.memory = MagicMock()
 
-    assistant.listener.listen.return_value.text = (
-        "What is the capital of France?"
-    )
+    assistant.listener.listen.return_value.text = "What is the capital of France?"
 
     assistant.context.get_messages.return_value = [
-            Message(
-                role= "user",
-                content= "What is the capital of France?",
-            )
+        Message(
+            role="user",
+            content="What is the capital of France?",
+        )
     ]
 
     assistant.memory.build_context.return_value = ""
@@ -114,6 +102,7 @@ def test_assistant_works_without_relevant_memory():
         history=assistant.context.get_messages.return_value[:-1],
     )
 
+
 def test_assistant_extracts_memory_when_message_is_candidate():
     assistant = Assistant.__new__(Assistant)
     assistant.listener = MagicMock()
@@ -125,15 +114,13 @@ def test_assistant_extracts_memory_when_message_is_candidate():
     assistant.memory = MagicMock()
     assistant.memory_extractor = MagicMock()
 
-    assistant.listener.listen.return_value.text = (
-        "I prefer short answers."
-    )
+    assistant.listener.listen.return_value.text = "I prefer short answers."
 
     assistant.context.get_messages.return_value = [
-            Message(
-                role= "user",
-                content= "I prefer short answers.",
-            )
+        Message(
+            role="user",
+            content="I prefer short answers.",
+        )
     ]
 
     assistant.memory_extractor.extract.return_value = Memory(
@@ -163,6 +150,7 @@ def test_assistant_extracts_memory_when_message_is_candidate():
         extractor=assistant.memory_extractor,
     )
 
+
 def test_assistant_does_not_extract_memory_for_normal_question():
     assistant = Assistant.__new__(Assistant)
     assistant.listener = MagicMock()
@@ -174,14 +162,12 @@ def test_assistant_does_not_extract_memory_for_normal_question():
     assistant.memory = MagicMock()
     assistant.memory_extractor = MagicMock()
 
-    assistant.listener.listen.return_value.text = (
-        "What is the capital of France?"
-    )
+    assistant.listener.listen.return_value.text = "What is the capital of France?"
 
     assistant.context.get_messages.return_value = [
-            Message(
-                role= "user",
-                content= "What is the capital of France?",
+        Message(
+            role="user",
+            content="What is the capital of France?",
         )
     ]
 
@@ -199,6 +185,7 @@ def test_assistant_does_not_extract_memory_for_normal_question():
     assistant.memory.remember_from_message.assert_not_called()
     assistant.memory_extractor.extract.assert_not_called()
 
+
 def test_assistant_continues_when_memory_extraction_fails():
     assistant = Assistant.__new__(Assistant)
     assistant.listener = MagicMock()
@@ -210,14 +197,12 @@ def test_assistant_continues_when_memory_extraction_fails():
     assistant.memory = MagicMock()
     assistant.memory_extractor = MagicMock()
 
-    assistant.listener.listen.return_value.text = (
-        "I prefer concise answers."
-    )
+    assistant.listener.listen.return_value.text = "I prefer concise answers."
 
     assistant.context.get_messages.return_value = [
-            Message(
-                role= "user",
-                content= "I prefer concise answers.",
+        Message(
+            role="user",
+            content="I prefer concise answers.",
         )
     ]
 
@@ -236,3 +221,43 @@ def test_assistant_continues_when_memory_extraction_fails():
 
     assistant.memory.remember_from_message.assert_called_once()
     assistant.llm.chat.assert_called_once()
+
+
+def test_assistant_continues_when_memory_retrieval_fails():
+    assistant = Assistant.__new__(Assistant)
+
+    assistant.listener = MagicMock()
+    assistant.llm = MagicMock()
+    assistant.tool_caller = MagicMock()
+    assistant.speaker = MagicMock()
+    assistant.context = MagicMock()
+    assistant.confirmation = MagicMock()
+    assistant.memory = MagicMock()
+
+    assistant.listener.listen.return_value.text = "What is the capital of France?"
+
+    assistant.context.get_messages.return_value = [
+        Message(
+            role="user",
+            content="What is the capital of France?",
+        )
+    ]
+
+    assistant.memory.build_context.side_effect = RuntimeError(
+        "Memory database unavailable"
+    )
+
+    assistant.tool_caller.request_tool_call.return_value = (
+        MagicMock(),
+        None,
+    )
+
+    assistant.llm.chat.return_value = "Paris."
+
+    response = assistant.process_once()
+
+    assert response == "Paris."
+    assistant.llm.chat.assert_called_once_with(
+        "What is the capital of France?",
+        history=assistant.context.get_messages.return_value[:-1],
+    )

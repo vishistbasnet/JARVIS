@@ -9,21 +9,21 @@ from __future__ import annotations
 
 from ai.llm import create_llm_provider
 from ai.tool_calling import GeminiToolCaller
+from core.cancellation import CancellationHandler
 from core.confirmation import ConfirmationManager
 from core.context import ContextManager
+from core.conversation_state import ConversationStateManager
+from core.correction import CorrectionHandler
 from core.errors import LLMError, SpeechError, TTSError
-from core.memory_manager import MemoryManager
+from core.follow_up import FollowUpHandler
+from core.intent import ConversationIntent
+from core.intent_detector import IntentDetector
 from core.memory_extractor import MemoryExtractor
+from core.memory_manager import MemoryManager
+from core.memory_trigger import should_consider_memory
 from core.plan_validator import PlanValidator
 from core.planner import TaskPlanner
 from core.task_executor import TaskExecutor
-from core.memory_trigger import should_consider_memory
-from core.conversation_state import ConversationStateManager
-from core.intent import ConversationIntent
-from core.intent_detector import IntentDetector
-from core.follow_up import FollowUpHandler
-from core.correction import CorrectionHandler
-from core.cancellation import CancellationHandler
 from speech.listener import SpeechListener
 from speech.speaker import SpeechSpeaker
 from utils.logger import get_logger
@@ -92,20 +92,14 @@ class Assistant:
             self.speaker.speak(response)
 
         except TTSError as exc:
-            logger.exception(
-                "Text-to-speech failed. Continuing without audio."
-            )
+            logger.exception("Text-to-speech failed. Continuing without audio.")
 
             print()
             print("JARVIS:", response)
-            print(
-                f"[TTS unavailable: {exc}]"
-            )
+            print(f"[TTS unavailable: {exc}]")
 
         except Exception as exc:
-            logger.exception(
-                "Unexpected TTS error. Continuing without audio."
-            )
+            logger.exception("Unexpected TTS error. Continuing without audio.")
             print()
             print("JARVIS:", response)
             print(f"[TTS unavailable: {exc}]")
@@ -200,9 +194,7 @@ class Assistant:
             result = self.listener.listen(duration=duration)
 
         except SpeechError as exc:
-            logger.exception(
-                "Speech input failed. Continuing without processing."
-            )
+            logger.exception("Speech input failed. Continuing without processing.")
 
             print(f"[Speech unavailable: {exc}]")
 
@@ -237,32 +229,47 @@ class Assistant:
 
         self.context.add_user_message(user_text)
 
+        # Extract a memory only when the message is a suitable candidate.
         if should_consider_memory(user_text):
             logger.info("Message may contain a memory. Extracting...")
-        
-            memory = self.memory.remember_from_message(
-                user_message=user_text,
-                extractor=self.memory_extractor,
-            )
-        
-            if memory is not None:
-                logger.info(
-                    "Memory stored: [%s] %s",
-                    memory.category,
-                    memory.content,
+
+            try:
+                memory = self.memory.remember_from_message(
+                    user_message=user_text,
+                    extractor=self.memory_extractor,
                 )
-            else:
-                logger.info("No memory extracted.")
 
+                if memory is not None:
+                    logger.info(
+                        "Memory stored: [%s] %s",
+                        memory.category,
+                        memory.content,
+                    )
+                else:
+                    logger.info("No memory extracted.")
+
+            except Exception:
+                logger.exception(
+                    "Memory extraction failed. Continuing without saving memory."
+                )
+
+        # Retrieve relevant memories for every normal user request.
+        # Retrieval must not depend on whether extraction was attempted.
         history = self.context.get_messages()
+        memory_context = ""
 
-        memory_context = self.memory.build_context(
-            query=user_text,
-            limit=5,
-        )
+        try:
+            memory_context = self.memory.build_context(
+                query=user_text,
+                limit=5,
+            )
+        except Exception:
+            logger.exception(
+                "Memory retrieval failed. Continuing without memory context."
+            )
 
         if memory_context:
-            logger.info("Relevant memory context found.")
+            logger.info("Relevant memories found for this request.")
         else:
             logger.info("No relevant memories found.")
 
@@ -284,8 +291,8 @@ class Assistant:
 
         logger.info("Checking whether a tool is required...")
 
-        gemini_response, function_call = (
-            self.tool_caller.request_tool_call(processing_message)
+        gemini_response, function_call = self.tool_caller.request_tool_call(
+            processing_message
         )
 
         if function_call is not None:
@@ -294,9 +301,7 @@ class Assistant:
                 function_call.name,
             )
 
-            tool_result = self.tool_caller.execute_tool_call(
-                function_call
-            )
+            tool_result = self.tool_caller.execute_tool_call(function_call)
 
             logger.info("Tool result received.")
 
@@ -321,17 +326,12 @@ class Assistant:
                     tool_result=tool_result,
                 )
         else:
-            logger.info(
-                "No tool required. Using normal LLM response."
-            )
+            logger.info("No tool required. Using normal LLM response.")
 
             message = processing_message
 
             if memory_context:
-                message = (
-                    f"{memory_context}\n\n"
-                    f"User request:\n{processing_message}"
-                )
+                message = f"{memory_context}\n\nUser request:\n{processing_message}"
 
             response = self.llm.chat(
                 message,
@@ -391,29 +391,21 @@ class Assistant:
 
         arguments = function_call.args or {}
 
-        action = str(
-            arguments.get("action", "")
-        ).strip().lower()
+        action = str(arguments.get("action", "")).strip().lower()
 
         if not action:
-            raise ValueError(
-                "Sensitive tool call did not provide an action."
-            )
+            raise ValueError("Sensitive tool call did not provide an action.")
 
         logger.info(
             "Confirmation required for action: %s",
             action,
         )
 
-        confirmation_message = (
-            self.confirmation.request_confirmation(action)
-        )
+        confirmation_message = self.confirmation.request_confirmation(action)
 
         self._speak_safely(confirmation_message)
 
-        logger.info(
-            "Waiting for confirmation response..."
-        )
+        logger.info("Waiting for confirmation response...")
 
         try:
             result = self.listener.listen(
@@ -437,11 +429,7 @@ class Assistant:
             confirmation_text,
         )
 
-        confirmation_result = (
-            self.confirmation.process_response(
-                confirmation_text
-            )
-        )
+        confirmation_result = self.confirmation.process_response(confirmation_text)
 
         logger.info(
             "Confirmation result: %s",
@@ -451,9 +439,7 @@ class Assistant:
         status = confirmation_result["status"]
 
         if status == "cancelled":
-            response = (
-                f"{action.capitalize()} cancelled."
-            )
+            response = f"{action.capitalize()} cancelled."
 
             self.context.add_assistant_message(response)
             self._speak_safely(response)
@@ -469,9 +455,7 @@ class Assistant:
             return response
 
         if status != "confirmed":
-            raise RuntimeError(
-                f"Unexpected confirmation status: {status}"
-            )
+            raise RuntimeError(f"Unexpected confirmation status: {status}")
 
         logger.info(
             "Confirmation accepted for action: %s",
@@ -498,9 +482,7 @@ class Assistant:
             action,
         )
 
-        tool = self.tool_caller.registry.get(
-            "system_control"
-        )
+        tool = self.tool_caller.registry.get("system_control")
 
         tool_result = tool.execute(
             action=action,
@@ -554,17 +536,12 @@ class Assistant:
             "and send",
         )
 
-        return any(
-            phrase in f" {text} "
-            for phrase in planning_phrases
-        )
+        return any(phrase in f" {text} " for phrase in planning_phrases)
 
     def _process_planned_task(self, user_text: str) -> str:
         """Create, validate, and execute a multi-step task."""
 
-        logger.info(
-            "Multi-step request detected. Creating task plan..."
-        )
+        logger.info("Multi-step request detected. Creating task plan...")
 
         task = self.planner.create_plan(user_text)
 
@@ -581,25 +558,15 @@ class Assistant:
             task = self.task_executor.execute(task)
 
         except Exception as exc:
-            logger.exception(
-                "Planned task execution failed."
-            )
+            logger.exception("Planned task execution failed.")
 
-            return (
-                "I couldn't complete the multi-step task. "
-                f"{exc}"
-            )
+            return f"I couldn't complete the multi-step task. {exc}"
 
         completed_steps = sum(
-            1
-            for step in task.steps
-            if step.status.value == "completed"
+            1 for step in task.steps if step.status.value == "completed"
         )
 
-        return (
-            f"Task completed successfully. "
-            f"{completed_steps} step(s) completed."
-        )
+        return f"Task completed successfully. {completed_steps} step(s) completed."
 
     def _confirm_planned_action(self, action: str) -> bool:
         """Request voice confirmation for a dangerous planned action."""
@@ -615,9 +582,7 @@ class Assistant:
         try:
             response = self.listener.listen()
         except Exception:
-            logger.exception(
-                "Failed to capture confirmation response."
-            )
+            logger.exception("Failed to capture confirmation response.")
             self.confirmation.cancel()
             return False
 

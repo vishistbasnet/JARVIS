@@ -5,9 +5,19 @@ Automatic memory extraction for JARVIS.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 
 from ai.llm import LLMProvider
-from core.memory import Memory
+from core.errors import LLMError
+from core.memory import Memory, MemoryCategory
+
+
+@dataclass(slots=True)
+class MemoryExtraction:
+    """Result of analyzing a user message for memory changes."""
+
+    operation: str
+    memory: Memory | None = None
 
 
 MEMORY_EXTRACTION_PROMPT = """
@@ -15,6 +25,13 @@ You are a memory extraction component for a personal AI assistant.
 
 Analyze the user's message and determine whether it contains information
 that is useful to remember for future conversations.
+
+Determine one operation:
+
+- "new"    -> the user provides a new stable fact or preference
+- "update" -> the user changes, corrects, or replaces previously stated
+              information
+- "none"   -> nothing should be remembered
 
 Only extract stable, user-specific information such as:
 - preferences
@@ -36,15 +53,23 @@ Do NOT extract:
 Return ONLY valid JSON in exactly this format:
 
 {
-  "should_remember": true,
+  "operation": "new",
   "content": "short memory statement",
   "category": "preference"
 }
 
-If nothing should be remembered, return:
+For an update:
 
 {
-  "should_remember": false,
+  "operation": "update",
+  "content": "short updated memory statement",
+  "category": "preference"
+}
+
+If nothing should be remembered:
+
+{
+  "operation": "none",
   "content": "",
   "category": "general"
 }
@@ -56,60 +81,66 @@ Allowed categories:
 - personal
 - general
 
+Allowed operations:
+- new
+- update
+- none
+
 User message:
 """.strip()
 
 
 class MemoryExtractor:
-    """Extract potentially useful memories from user messages."""
+    """Extract potentially useful memory changes from user messages."""
 
     def __init__(self, llm: LLMProvider) -> None:
         self.llm = llm
 
-    def extract(self, user_message: str) -> Memory | None:
-        """Extract one memory from a user message."""
+    def extract(self, user_message: str) -> MemoryExtraction:
+        """Extract a memory operation from a user message."""
 
         if not user_message.strip():
-            return None
+            return MemoryExtraction(operation="none")
 
-        prompt = (
-            f"{MEMORY_EXTRACTION_PROMPT}\n\n"
-            f"{user_message.strip()}"
-        )
+        prompt = f"{MEMORY_EXTRACTION_PROMPT}\n\n{user_message.strip()}"
 
-        response = self.llm.chat(prompt)
+        try:
+            response = self.llm.chat(prompt)
+        except LLMError:
+            return MemoryExtraction(operation="none")
 
         try:
             data = json.loads(response)
-        except json.JSONDecodeError:
-            return None
+        except (json.JSONDecodeError, TypeError):
+            return MemoryExtraction(operation="none")
 
-        if not data.get("should_remember", False):
-            return None
+        if not isinstance(data, dict):
+            return MemoryExtraction(operation="none")
 
-        content = str(
-            data.get("content", "")
-        ).strip()
+        operation = str(data.get("operation", "none")).strip().lower()
 
-        category = str(
-            data.get("category", "general")
-        ).strip().lower()
+        if operation not in {"new", "update", "none"}:
+            operation = "none"
+
+        if operation == "none":
+            return MemoryExtraction(operation="none")
+
+        content = str(data.get("content", "")).strip()
 
         if not content:
-            return None
+            return MemoryExtraction(operation="none")
 
-        allowed_categories = {
-            "preference",
-            "project",
-            "goal",
-            "personal",
-            "general",
-        }
+        category = str(data.get("category", "general")).strip().lower()
+
+        allowed_categories = {category.value for category in MemoryCategory}
 
         if category not in allowed_categories:
-            category = "general"
+            category = MemoryCategory.GENERAL
 
-        return Memory(
-            content=content,
-            category=category,
+        return MemoryExtraction(
+            operation=operation,
+            memory=Memory(
+                content=content,
+                category=category,
+            ),
         )
