@@ -94,6 +94,11 @@ class Settings(BaseSettings):
         gt=0,
         description="Loudness (RMS) that counts as speech when endpointing.",
     )
+    stt_initial_prompt: str = Field(
+        default="Jarvis, PC, computer, restart, shut down, lock, sleep, open.",
+        description="Vocabulary hint for Whisper so it hears 'restart' and "
+        "'shut down' correctly. Leave empty to disable.",
+    )
     fast_tool_responses: bool = Field(
         default=True,
         description="For simple successful actions (open app, lock, sleep...) "

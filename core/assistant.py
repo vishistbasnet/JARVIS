@@ -7,6 +7,8 @@ safety confirmation, context management, and text-to-speech.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from ai.llm import create_llm_provider
 from ai.tool_calling import GeminiToolCaller
 from config import settings
@@ -26,6 +28,7 @@ from core.plan_validator import PlanValidator
 from core.planner import TaskPlanner
 from core.task_executor import TaskExecutor
 from speech.listener import SpeechListener
+from core.power_intent import detect_power_action
 from speech.wake_word import (
     SleepMatcher,
     WakeWordGate,
@@ -337,9 +340,21 @@ class Assistant:
 
         logger.info("Checking whether a tool is required...")
 
-        gemini_response, function_call = self.tool_caller.request_tool_call(
-            processing_message
-        )
+        direct_action = detect_power_action(user_text)
+
+        if direct_action is not None:
+            # Do not let the LLM decide: it sometimes refuses these
+            # commands, so confirmation would never be asked.
+            logger.info("Power command detected locally: %s", direct_action)
+            gemini_response = None
+            function_call = SimpleNamespace(
+                name="system_control",
+                args={"action": direct_action},
+            )
+        else:
+            gemini_response, function_call = self.tool_caller.request_tool_call(
+                processing_message
+            )
 
         if function_call is not None:
             logger.info(
@@ -357,7 +372,9 @@ class Assistant:
                     duration=duration,
                 )
             try:
-                if self._can_use_fast_response(function_call, tool_result):
+                if direct_action is not None or self._can_use_fast_response(
+                    function_call, tool_result
+                ):
                     # Skip the second Gemini round trip for simple actions.
                     response = self._build_tool_fallback(tool_result=tool_result)
                 else:
@@ -473,34 +490,45 @@ class Assistant:
 
         logger.info("Waiting for confirmation response...")
 
-        try:
-            result = self.listener.listen(
-                duration=duration,
+        # One retry if the answer was not heard or not understood, so a
+        # missed "yes" does not force the whole command to be repeated.
+        for attempt in range(2):
+            try:
+                result = self.listener.listen(
+                    duration=duration,
+                )
+
+            except SpeechError as exc:
+                logger.exception(
+                    "Speech recognition failed while waiting for confirmation."
+                )
+
+                print()
+                print("JARVIS: I couldn't hear your confirmation.")
+                print(f"[Speech unavailable: {exc}]")
+
+                return False
+
+            confirmation_text = result.text.strip()
+
+            logger.info(
+                "Confirmation response: %s",
+                confirmation_text,
             )
 
-        except SpeechError as exc:
-            logger.exception(
-                "Speech recognition failed while waiting for confirmation."
+            confirmation_result = self.confirmation.process_response(
+                confirmation_text
             )
 
-            print()
-            print("JARVIS: I couldn't hear your confirmation.")
-            print(f"[Speech unavailable: {exc}]")
+            logger.info(
+                "Confirmation result: %s",
+                confirmation_result,
+            )
 
-            return False
-        confirmation_text = result.text.strip()
+            if confirmation_result["status"] != "unclear" or attempt == 1:
+                break
 
-        logger.info(
-            "Confirmation response: %s",
-            confirmation_text,
-        )
-
-        confirmation_result = self.confirmation.process_response(confirmation_text)
-
-        logger.info(
-            "Confirmation result: %s",
-            confirmation_result,
-        )
+            self._speak_safely(confirmation_result["message"])
 
         status = confirmation_result["status"]
 
@@ -550,10 +578,20 @@ class Assistant:
 
         tool = self.tool_caller.registry.get("system_control")
 
-        tool_result = tool.execute(
-            action=action,
-            confirm=True,
-        )
+        try:
+            tool_result = tool.execute(
+                action=action,
+                confirm=True,
+            )
+        except Exception as exc:
+            logger.exception("Confirmed system action failed: %s", action)
+
+            response = f"I couldn't {action} the computer. {exc}"
+
+            self.context.add_assistant_message(response)
+            self._speak_safely(response)
+
+            return response
 
         logger.info(
             "Confirmed system action result: %s",

@@ -27,6 +27,14 @@ class SafetyManager:
         "confirmed",
         "do it",
         "go ahead",
+        "okay",
+        "ok",
+        "proceed",
+        "affirmative",
+        "absolutely",
+        "definitely",
+        "go for it",
+        "please do",
     }
 
     CANCELLATION_WORDS:ClassVar[set[str]] = {
@@ -36,7 +44,16 @@ class SafetyManager:
         "stop",
         "don't",
         "do not",
-        "no i don't"
+        "no i don't",
+        "never",
+        "never mind",
+        "nevermind",
+        "nah",
+        "abort",
+        "negative",
+        "wait",
+        "hold on",
+        "not now",
     }
 
     @classmethod

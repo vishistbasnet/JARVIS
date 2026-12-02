@@ -203,6 +203,7 @@ class SpeechListener:
                 language="en",
                 beam_size=settings.stt_beam_size,
                 vad_filter=True,
+                initial_prompt=settings.stt_initial_prompt or None,
             )
 
             text = " ".join(
