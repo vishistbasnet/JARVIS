@@ -90,6 +90,7 @@ def test_executor_raises_task_execution_error():
     assert task.steps[0].error == "Tool failed"
     assert task.steps[1].status == TaskStatus.PENDING
 
+
 def test_executor_rejects_dangerous_action_without_confirmation():
     router = FakeToolRouter()
     confirmation = ConfirmationManager()
@@ -146,6 +147,7 @@ def test_executor_allows_normal_actions():
     assert router.calls == [
         ("web_search", {"query": "AI news"})
     ]
+
 
 def test_executor_confirms_dangerous_action():
     router = Mock()

@@ -6,6 +6,7 @@ Handles confirmation requirements for potentially dangerous actions.
 
 from __future__ import annotations
 
+import re
 from typing import Any, ClassVar
 
 
@@ -26,7 +27,6 @@ class SafetyManager:
         "confirmed",
         "do it",
         "go ahead",
-        "yes i want to shut it down"
     }
 
     CANCELLATION_WORDS:ClassVar[set[str]] = {
@@ -47,21 +47,66 @@ class SafetyManager:
 
         return action in cls.CONFIRMATION_REQUIRED_ACTIONS
 
+    @staticmethod
+    def _normalise(text: str) -> str:
+        """Lowercase and unify apostrophes so STT output matches."""
+
+        return text.strip().lower().replace("\u2019", "'")
+
+    @classmethod
+    def _contains_phrase(cls, words: set[str], text: str) -> bool:
+        """
+        True if any phrase appears as whole words in the text.
+
+        Whole-word matching stops "no" matching inside "know" or
+        "now", and "yes" matching inside "yesterday".
+        """
+
+        text = cls._normalise(text)
+
+        return any(
+            re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text)
+            for word in words
+        )
+
     @classmethod
     def is_confirmation(cls, response: str) -> bool:
-        """Return whether a response confirms the requested action."""
+        """
+        Return whether a response confirms the requested action.
 
-        response = response.strip().lower()
+        A response that also contains a cancellation phrase is never
+        a confirmation ("no, don't do it" contains "do it").
+        """
 
-        return response in cls.CONFIRMATION_WORDS
+        if cls._contains_phrase(cls.CANCELLATION_WORDS, response):
+            return False
+
+        return cls._contains_phrase(cls.CONFIRMATION_WORDS, response)
+
+    @classmethod
+    def sensitive_action_for(
+        cls,
+        tool_name: str,
+        arguments: dict[str, Any] | None = None,
+    ) -> str | None:
+        """Return the sensitive action a tool call would perform, or None."""
+        tool = tool_name.strip().lower()
+
+        if cls.requires_confirmation(tool):
+            return tool
+
+        if tool == "system_control":
+            action = str((arguments or {}).get("action", "")).strip().lower()
+            if cls.requires_confirmation(action):
+                return action
+
+        return None
 
     @classmethod
     def is_cancellation(cls, response: str) -> bool:
         """Return whether a response cancels the requested action."""
 
-        response = response.strip().lower()
-
-        return response in cls.CANCELLATION_WORDS
+        return cls._contains_phrase(cls.CANCELLATION_WORDS, response)
 
     @classmethod
     def check_action(

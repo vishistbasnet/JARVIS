@@ -10,6 +10,9 @@ from core.safety import SafetyManager
 from core.task import Task, TaskStatus
 from core.task_errors import TaskExecutionError
 
+# A tool can return normally and still not have done its job.
+_UNSUCCESSFUL_STATUSES = {"error", "confirmation_required"}
+
 
 class TaskExecutor:
     """Execute task steps sequentially with safety checks."""
@@ -33,18 +36,28 @@ class TaskExecutor:
             try:
                 arguments = dict(step.arguments)
 
-                if self._requires_confirmation(step.action):
+                # A plan is written by an LLM. It must never be able to
+                # pre-authorise itself, so any "confirm" it supplies is
+                # discarded. Only a real user confirmation sets it below.
+                arguments.pop("confirm", None)
+
+                sensitive_action = SafetyManager.sensitive_action_for(
+                    step.action,
+                    arguments,
+                )
+
+                if sensitive_action is not None:
                     if self.confirmation_callback is None:
                         raise TaskExecutionError(
                             f"Confirmation required for action: "
-                            f"{step.action}"
+                            f"{sensitive_action}"
                         )
 
-                    confirmed = self.confirmation_callback(step.action)
+                    confirmed = self.confirmation_callback(sensitive_action)
 
                     if not confirmed:
                         raise TaskExecutionError(
-                            f"Action cancelled: {step.action}"
+                            f"Action cancelled: {sensitive_action}"
                         )
 
                     arguments["confirm"] = True
@@ -54,11 +67,14 @@ class TaskExecutor:
                     arguments,
                 )
 
+                self._raise_if_unsuccessful(step, result)
+
                 step.result = str(result)
                 step.status = TaskStatus.COMPLETED
 
-            except TaskExecutionError:
+            except TaskExecutionError as exc:
                 step.status = TaskStatus.FAILED
+                step.error = step.error or str(exc)
                 task.status = TaskStatus.FAILED
                 raise
 
@@ -77,3 +93,13 @@ class TaskExecutor:
     @staticmethod
     def _requires_confirmation(action: str) -> bool:
         return SafetyManager.requires_confirmation(action)
+
+    @staticmethod
+    def _raise_if_unsuccessful(step, result) -> None:
+        """Treat error / blocked tool results as failed steps."""
+
+        if isinstance(result, dict) and result.get("status") in _UNSUCCESSFUL_STATUSES:
+            message = result.get("message") or result.get("status")
+            raise TaskExecutionError(
+                f"Task step '{step.action}' did not complete: {message}"
+            )
