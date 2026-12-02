@@ -15,6 +15,48 @@ from utils.single_instance import SingleInstanceError, SingleInstanceLock
 
 logger = get_logger(__name__)
 
+MAX_CONSECUTIVE_FAILURES = 5
+
+
+def run_assistant_loop(
+    assistant,
+    max_consecutive_failures: int = MAX_CONSECUTIVE_FAILURES,
+) -> None:
+    """
+    Run assistant turns until interrupted.
+
+    One failed turn (no internet, a bad planner response, a tool bug)
+    must not end the whole assistant. The error is logged, the user is
+    told, and listening continues. If turns keep failing back to back,
+    something is fundamentally broken (for example a dead microphone),
+    so the last error is re-raised instead of looping forever.
+    """
+
+    consecutive_failures = 0
+
+    while True:
+        try:
+            assistant.process_once()
+            consecutive_failures = 0
+
+        except Exception:
+            consecutive_failures += 1
+            logger.exception(
+                "Turn failed (%d/%d in a row).",
+                consecutive_failures,
+                max_consecutive_failures,
+            )
+
+            if consecutive_failures >= max_consecutive_failures:
+                raise
+
+            try:
+                assistant._speak_safely(
+                    "Sorry, something went wrong. Let's try again."
+                )
+            except Exception:
+                logger.exception("Could not speak the error notice.")
+
 
 def main() -> int:
     """Start and run JARVIS."""
@@ -42,6 +84,12 @@ def main() -> int:
     try:
         assistant = Assistant()
 
+        # Load Whisper now so the first command is not slow.
+        try:
+            assistant.listener.load_model()
+        except Exception:
+            logger.exception("Could not preload the speech model.")
+
         print()
         print("=" * 60)
         print("JARVIS IS READY")
@@ -51,8 +99,7 @@ def main() -> int:
         print("=" * 60)
         print()
 
-        while True:
-            assistant.process_once()
+        run_assistant_loop(assistant)
 
     except KeyboardInterrupt:
         logger.info("JARVIS stopped by user.")

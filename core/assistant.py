@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from ai.llm import create_llm_provider
 from ai.tool_calling import GeminiToolCaller
+from config import settings
 from core.cancellation import CancellationHandler
 from core.confirmation import ConfirmationManager
 from core.context import ContextManager
@@ -25,6 +26,12 @@ from core.plan_validator import PlanValidator
 from core.planner import TaskPlanner
 from core.task_executor import TaskExecutor
 from speech.listener import SpeechListener
+from speech.wake_word import (
+    SleepMatcher,
+    WakeWordGate,
+    WakeWordMatcher,
+    play_wake_sound,
+)
 from speech.speaker import SpeechSpeaker
 from utils.logger import get_logger
 
@@ -38,6 +45,7 @@ class Assistant:
         logger.info("Initializing JARVIS assistant...")
 
         self.listener = SpeechListener()
+        self.wake_gate = self._build_wake_gate()
         self.llm = create_llm_provider()
 
         self.tool_caller = GeminiToolCaller()
@@ -77,6 +85,34 @@ class Assistant:
         )
 
         logger.info("JARVIS assistant initialized successfully.")
+
+    def _build_wake_gate(self) -> WakeWordGate | None:
+        """Create the wake-word gate, or None when the feature is off."""
+
+        if not settings.wake_word_enabled:
+            return None
+
+        aliases = [a for a in settings.wake_word_aliases.split(",") if a.strip()]
+
+        logger.info("Wake word enabled: %s", settings.wake_word)
+
+        matcher = WakeWordMatcher(settings.wake_word, aliases)
+
+        return WakeWordGate(
+            listener=self.listener,
+            matcher=matcher,
+            sleep_matcher=SleepMatcher(
+                matcher,
+                [p for p in settings.wake_sleep_phrases.split(",") if p.strip()],
+            ),
+            on_sleep=lambda: self._speak_safely(
+                f"Going to sleep. Say {settings.wake_word} when you need me."
+            ),
+            window_seconds=settings.wake_window_seconds,
+            session_seconds=settings.wake_session_seconds,
+            energy_threshold=settings.wake_energy_threshold,
+            on_wake=play_wake_sound,
+        )
 
     def _speak_safely(self, response: str) -> None:
         """
@@ -181,7 +217,10 @@ class Assistant:
 
         return user_text, intent, False
 
-    def process_once(self, duration: float = 5.0) -> str:
+    def process_once(self, duration: float | None = None) -> str:
+        if duration is None:
+            duration = settings.listen_seconds
+
         if not hasattr(self, "conversation_state"):
             self.conversation_state = ConversationStateManager()
 
@@ -191,7 +230,12 @@ class Assistant:
         logger.info("Waiting for user speech...")
 
         try:
-            result = self.listener.listen(duration=duration)
+            wake_gate = getattr(self, "wake_gate", None)
+
+            if wake_gate is not None:
+                result = wake_gate.listen(duration=duration)
+            else:
+                result = self.listener.listen(duration=duration)
 
         except SpeechError as exc:
             logger.exception("Speech input failed. Continuing without processing.")
@@ -203,7 +247,9 @@ class Assistant:
         user_text = result.text.strip()
 
         if not user_text:
-            logger.warning("No speech was recognized.")
+            # With a wake word, silence is the normal idle state.
+            if getattr(self, "wake_gate", None) is None:
+                logger.warning("No speech was recognized.")
             return ""
 
         processing_message, conversation_intent, cancelled = (
@@ -311,11 +357,15 @@ class Assistant:
                     duration=duration,
                 )
             try:
-                response = self.tool_caller.generate_final_response(
-                    message=processing_message,
-                    response=gemini_response,
-                    tool_result=tool_result,
-                )
+                if self._can_use_fast_response(function_call, tool_result):
+                    # Skip the second Gemini round trip for simple actions.
+                    response = self._build_tool_fallback(tool_result=tool_result)
+                else:
+                    response = self.tool_caller.generate_final_response(
+                        message=processing_message,
+                        response=gemini_response,
+                        tool_result=tool_result,
+                    )
             except LLMError:
                 logger.exception(
                     "Gemini final response failed after tool execution. "
@@ -347,6 +397,22 @@ class Assistant:
         logger.info("Voice interaction completed.")
 
         return response
+
+    FAST_RESPONSE_TOOLS = frozenset(
+        {"system_control", "app_launcher", "file_launcher", "website_launcher"}
+    )
+
+    def _can_use_fast_response(self, function_call, tool_result) -> bool:
+        """True when the tool's own message is enough to speak."""
+
+        return (
+            settings.fast_tool_responses
+            and function_call.name in self.FAST_RESPONSE_TOOLS
+            and isinstance(tool_result, dict)
+            and tool_result.get("status") == "success"
+            and isinstance(tool_result.get("message"), str)
+            and bool(tool_result["message"].strip())
+        )
 
     def _build_tool_fallback(
         self,
@@ -580,22 +646,25 @@ class Assistant:
         self._speak_safely(prompt)
 
         try:
-            response = self.listener.listen()
+            heard = self.listener.listen()
         except Exception:
             logger.exception("Failed to capture confirmation response.")
             self.confirmation.cancel()
             return False
 
-        result = self.confirmation.process_response(response)
+        # listen() returns a SpeechResult; process_response() returns a
+        # dict such as {"status": "confirmed", ...}.
+        result = self.confirmation.process_response(heard.text)
+        status = result["status"]
 
-        if result == "confirmed":
+        if status == "confirmed":
             logger.info(
                 "User confirmed planned action: %s",
                 action,
             )
             return True
 
-        if result == "cancelled":
+        if status == "cancelled":
             logger.info(
                 "User cancelled planned action: %s",
                 action,

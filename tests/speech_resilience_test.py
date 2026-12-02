@@ -1,3 +1,4 @@
+from config import settings
 from unittest.mock import Mock
 
 import numpy as np
@@ -58,7 +59,7 @@ def test_process_once_handles_speech_error():
     assert result == ""
 
     assistant.listener.listen.assert_called_once_with(
-        duration=5.0
+        duration=settings.listen_seconds
     )
 
 

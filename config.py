@@ -74,6 +74,65 @@ class Settings(BaseSettings):
         description="Voice name, used only when tts_engine is 'edge-tts'.",
     )
 
+    stt_beam_size: int = Field(
+        default=1,
+        ge=1,
+        description="Whisper beam size. 1 is fastest; 5 is slightly more accurate.",
+    )
+    stt_endpointing: bool = Field(
+        default=True,
+        description="Stop recording shortly after you finish speaking "
+        "instead of always recording the full listen window.",
+    )
+    stt_silence_seconds: float = Field(
+        default=0.8,
+        gt=0,
+        description="Silence that ends a recording once speech was heard.",
+    )
+    stt_speech_threshold: float = Field(
+        default=0.01,
+        gt=0,
+        description="Loudness (RMS) that counts as speech when endpointing.",
+    )
+    fast_tool_responses: bool = Field(
+        default=True,
+        description="For simple successful actions (open app, lock, sleep...) "
+        "speak the tool's own message instead of making a second LLM call.",
+    )
+
+    # --- Wake word ----------------------------------------------------------
+    wake_word_enabled: bool = Field(
+        default=False,
+        description="If true, JARVIS only responds after hearing the wake word.",
+    )
+    wake_word: str = Field(default="jarvis")
+    wake_word_aliases: str = Field(
+        default="",
+        description="Extra comma-separated spellings Whisper may produce.",
+    )
+    wake_window_seconds: float = Field(default=3.0, gt=0)
+    wake_session_seconds: float = Field(
+        default=300.0,
+        gt=0,
+        description="After the wake word, JARVIS stays awake until this many "
+        "seconds pass with no speech (default 5 minutes), or until you say "
+        "a sleep phrase such as 'go to sleep'.",
+    )
+    wake_sleep_phrases: str = Field(
+        default="",
+        description="Extra comma-separated phrases that put JARVIS to sleep.",
+    )
+    listen_seconds: float = Field(
+        default=10.0,
+        gt=0,
+        description="Longest JARVIS listens for one command, in seconds.",
+    )
+    wake_energy_threshold: float = Field(
+        default=0.01,
+        gt=0,
+        description="Loudness needed before audio is checked for the wake word.",
+    )
+
     # --- App behavior ---------------------------------------------------
     app_name: str = Field(default="JARVIS")
     log_level: str = Field(default="INFO")

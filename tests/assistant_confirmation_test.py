@@ -1,6 +1,7 @@
 from unittest.mock import Mock
 
 from core.assistant import Assistant
+from speech.listener import SpeechResult
 
 
 def test_confirm_planned_action_returns_true_when_confirmed():
@@ -12,8 +13,8 @@ def test_confirm_planned_action_returns_true_when_confirmed():
     assistant.confirmation.request_confirmation.return_value = (
         "shutdown requires confirmation. Should I continue?"
     )
-    assistant.listener.listen.return_value = "yes"
-    assistant.confirmation.process_response.return_value = "confirmed"
+    assistant.listener.listen.return_value = SpeechResult(text="yes", duration=5.0)
+    assistant.confirmation.process_response.return_value = {"status": "confirmed"}
 
     assistant._speak_safely = Mock()
 
@@ -38,8 +39,8 @@ def test_confirm_planned_action_returns_false_when_cancelled():
     assistant.confirmation.request_confirmation.return_value = (
         "shutdown requires confirmation. Should I continue?"
     )
-    assistant.listener.listen.return_value = "no"
-    assistant.confirmation.process_response.return_value = "cancelled"
+    assistant.listener.listen.return_value = SpeechResult(text="no", duration=5.0)
+    assistant.confirmation.process_response.return_value = {"status": "cancelled"}
 
     assistant._speak_safely = Mock()
 
