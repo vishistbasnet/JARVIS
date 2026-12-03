@@ -11,6 +11,7 @@ def test_default_tools_are_registered():
         "calculator",
         "web_search",
         "app_launcher",
+        "app_closer",
         "website_launcher",
         "file_launcher",
         "system_control",
@@ -19,4 +20,4 @@ def test_default_tools_are_registered():
     actual_tools = set(registry.list_tools())
 
     assert actual_tools == expected_tools
-    assert len(actual_tools) == 6
+    assert len(actual_tools) == 7

@@ -4,6 +4,7 @@ Register all JARVIS tools.
 
 from __future__ import annotations
 
+from ai.app_closer import AppCloserTool
 from ai.app_launcher import AppLauncherTool
 from ai.calculator import CalculatorTool
 from ai.file_launcher import FileLauncherTool
@@ -19,6 +20,7 @@ def register_default_tools(registry: ToolRegistry) -> None:
     registry.register(CalculatorTool())
     registry.register(WebSearchTool())
     registry.register(AppLauncherTool())
+    registry.register(AppCloserTool())
     registry.register(WebsiteLauncherTool())
     registry.register(FileLauncherTool())
     registry.register(SystemControlTool())

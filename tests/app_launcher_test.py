@@ -59,7 +59,7 @@ def test_app_launcher_rejects_unsupported_application():
 
     with patch("ai.app_launcher.os.startfile") as mock_startfile:
         try:
-            tool.execute(application="chrome")
+            tool.execute(application="photoshop")
         except ValueError as exc:
             assert "Application is not supported" in str(exc)
         else:
