@@ -74,6 +74,20 @@ class Settings(BaseSettings):
         description="Voice name, used only when tts_engine is 'edge-tts'.",
     )
 
+    custom_apps: dict[str, str] = Field(
+        default_factory=dict,
+        description='Extra apps JARVIS may open and close, as JSON: '
+        '{"vs code": "C:\\\\Path\\\\To\\\\Code.exe"}.',
+    )
+    single_call_chat: bool = Field(
+        default=True,
+        description="Answer plain conversation from the tool-check reply "
+        "instead of making a second Gemini call.",
+    )
+    tts_rate: str = Field(
+        default="+10%",
+        description="Speech speed for edge-tts, e.g. '+0%', '+15%'.",
+    )
     stt_beam_size: int = Field(
         default=1,
         ge=1,

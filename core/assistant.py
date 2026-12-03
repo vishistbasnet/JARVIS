@@ -7,6 +7,7 @@ safety confirmation, context management, and text-to-speech.
 
 from __future__ import annotations
 
+import time
 from types import SimpleNamespace
 
 from ai.llm import create_llm_provider
@@ -28,6 +29,7 @@ from core.plan_validator import PlanValidator
 from core.planner import TaskPlanner
 from core.task_executor import TaskExecutor
 from speech.listener import SpeechListener
+from core.app_intent import detect_close_app
 from core.power_intent import detect_power_action
 from speech.wake_word import (
     SleepMatcher,
@@ -248,6 +250,7 @@ class Assistant:
             return ""
 
         user_text = result.text.strip()
+        turn_started = time.perf_counter()
 
         if not user_text:
             # With a wake word, silence is the normal idle state.
@@ -341,19 +344,31 @@ class Assistant:
         logger.info("Checking whether a tool is required...")
 
         direct_action = detect_power_action(user_text)
+        direct_app = None if direct_action else detect_close_app(user_text)
+        direct_call = None
 
         if direct_action is not None:
             # Do not let the LLM decide: it sometimes refuses these
             # commands, so confirmation would never be asked.
             logger.info("Power command detected locally: %s", direct_action)
-            gemini_response = None
-            function_call = SimpleNamespace(
+            direct_call = SimpleNamespace(
                 name="system_control",
                 args={"action": direct_action},
             )
+        elif direct_app is not None:
+            logger.info("Close-app command detected locally: %s", direct_app)
+            direct_call = SimpleNamespace(
+                name="app_closer",
+                args={"application": direct_app},
+            )
+
+        if direct_call is not None:
+            gemini_response = None
+            function_call = direct_call
         else:
             gemini_response, function_call = self.tool_caller.request_tool_call(
-                processing_message
+                processing_message,
+                history=history[:-1],
             )
 
         if function_call is not None:
@@ -372,7 +387,7 @@ class Assistant:
                     duration=duration,
                 )
             try:
-                if direct_action is not None or self._can_use_fast_response(
+                if direct_call is not None or self._can_use_fast_response(
                     function_call, tool_result
                 ):
                     # Skip the second Gemini round trip for simple actions.
@@ -395,28 +410,61 @@ class Assistant:
         else:
             logger.info("No tool required. Using normal LLM response.")
 
-            message = processing_message
+            quick_answer = None
 
-            if memory_context:
-                message = f"{memory_context}\n\nUser request:\n{processing_message}"
+            if settings.single_call_chat and not memory_context:
+                # The tool-check reply already answers plain conversation
+                # (same persona, same history), so skip a second round trip.
+                try:
+                    text = gemini_response.text
+                except Exception:
+                    text = None
 
-            response = self.llm.chat(
-                message,
-                history=history[:-1],
-            )
+                if isinstance(text, str) and text.strip():
+                    quick_answer = text.strip()
+
+            if quick_answer is not None:
+                response = quick_answer
+            else:
+                message = processing_message
+
+                if memory_context:
+                    message = (
+                        f"{memory_context}\n\nUser request:\n"
+                        f"{processing_message}"
+                    )
+
+                response = self.llm.chat(
+                    message,
+                    history=history[:-1],
+                )
 
         self.context.add_assistant_message(response)
+
+        thinking_done = time.perf_counter()
 
         logger.info("Speaking JARVIS response...")
 
         self._speak_safely(response)
+
+        logger.info(
+            "Timing: thinking=%.1fs speaking=%.1fs",
+            thinking_done - turn_started,
+            time.perf_counter() - thinking_done,
+        )
 
         logger.info("Voice interaction completed.")
 
         return response
 
     FAST_RESPONSE_TOOLS = frozenset(
-        {"system_control", "app_launcher", "file_launcher", "website_launcher"}
+        {
+            "system_control",
+            "app_launcher",
+            "app_closer",
+            "file_launcher",
+            "website_launcher",
+        }
     )
 
     def _can_use_fast_response(self, function_call, tool_result) -> bool:

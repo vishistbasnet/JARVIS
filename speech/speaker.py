@@ -44,6 +44,7 @@ class SpeechSpeaker:
         communicate = edge_tts.Communicate(
             text=text,
             voice=self.voice,
+            rate=settings.tts_rate,
         )
 
         await communicate.save(str(output_file))

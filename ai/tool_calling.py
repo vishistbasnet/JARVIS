@@ -234,6 +234,37 @@ class GeminiToolCaller:
         # Gemini tools
         # --------------------------------------------------
 
+        self.app_closer_declaration = (
+            types.FunctionDeclaration(
+                name="app_closer",
+                description=(
+                    "Close a Windows application that JARVIS can "
+                    "open. Use this when the user asks to close, "
+                    "quit, or exit an application."
+                ),
+                parameters_json_schema={
+                    "type": "object",
+                    "properties": {
+                        "application": {
+                            "type": "string",
+                            "description": (
+                                "The application to close, such as "
+                                "Notepad, Calculator, Chrome, Edge, "
+                                "Spotify, or Word."
+                            ),
+                        }
+                    },
+                    "required": ["application"],
+                },
+            )
+        )
+
+        self.app_closer_tool = types.Tool(
+            function_declarations=[
+                self.app_closer_declaration
+            ]
+        )
+
         self.calculator_tool = types.Tool(
             function_declarations=[
                 self.calculator_declaration
@@ -274,6 +305,7 @@ class GeminiToolCaller:
             self.calculator_tool,
             self.web_search_tool,
             self.app_launcher_tool,
+            self.app_closer_tool,
             self.website_launcher_tool,
             self.file_launcher_tool,
             self.system_control_tool,
@@ -292,6 +324,7 @@ class GeminiToolCaller:
     def request_tool_call(
         self,
         message: str,
+        history: list | None = None,
     ) -> tuple[
         types.GenerateContentResponse,
         types.FunctionCall | None,
@@ -309,10 +342,24 @@ class GeminiToolCaller:
             "Asking Gemini to determine tool usage."
         )
 
+        contents: Any = message.strip()
+
+        if history:
+            contents = [
+                {
+                    "role": "user" if item.role == "user" else "model",
+                    "parts": [{"text": item.content}],
+                }
+                for item in history
+            ]
+            contents.append(
+                {"role": "user", "parts": [{"text": message.strip()}]}
+            )
+
         response = _generate_with_retry(
             client=self.client,
             model=self.model,
-            contents=message.strip(),
+            contents=contents,
             config=types.GenerateContentConfig(
                 system_instruction=(
                     JARVIS_SYSTEM_PROMPT
@@ -332,6 +379,9 @@ class GeminiToolCaller:
                     + "Use the app_launcher tool when the "
                     "user asks to open or launch a supported "
                     "Windows application."
+                    + "\n\n"
+                    + "Use the app_closer tool when the user "
+                    "asks to close, quit, or exit an application."
                     + "\n\n"
                     + "Use the website_launcher tool when "
                     "the user asks to open a supported website "
